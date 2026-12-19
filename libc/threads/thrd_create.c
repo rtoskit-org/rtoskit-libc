@@ -12,22 +12,20 @@
  */
 
 #include <errno.h>
-#include <stdlib.h>
 #include <threads.h>
 
 #include "internal/threads.h"
 
-/* C23 7.28.5.1 over pthreads (P10.07): thrd_nomem when memory runs out, thrd_error when the port cannot make a thread */
+/*
+ * C23 7.28.5.1 over pthreads (P10.07): thrd_nomem when the port runs out
+ * of memory, thrd_error when it cannot make a thread otherwise. The start
+ * record is on this stack: the port copies it (issue #152).
+ */
 int thrd_create(thrd_t *thr, thrd_start_t func, void *arg)
 {
-	struct __libc_pthread_start *start = malloc(sizeof(*start));
-	int status;
+	const struct __libc_pthread_start start = { .func = nullptr, .c11 = func, .arg = arg };
+	int status = __libc_pthread_create(thr, nullptr, &start);
 
-	if (start == nullptr)
-		return thrd_nomem;
-	*start = (struct __libc_pthread_start){ .func = nullptr, .c11 = func, .arg = arg };
-
-	status = __libc_pthread_create(thr, nullptr, start);
 	if (status < 0)
 		return status == -ENOMEM ? thrd_nomem : thrd_error;
 
