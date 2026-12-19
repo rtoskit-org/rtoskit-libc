@@ -13,25 +13,20 @@
 
 #include <errno.h>
 #include <pthread.h>
-#include <stdlib.h>
 
 #include "internal/threads.h"
 
 /*
- * POSIX pthread_create over the seam (P10.03): EAGAIN when memory or the
- * port's threads run out (port/none has none), EINVAL for a priority
- * outside the policy's range, EPERM where the port refuses the setting
+ * POSIX pthread_create over the seam (P10.03): EAGAIN when the port's
+ * threads or memory run out (port/none has none), EINVAL for a priority
+ * outside the policy's range, EPERM where the port refuses the setting.
+ * The start record is on this stack: the port copies it (issue #152).
  */
 int pthread_create(pthread_t *restrict thread, const pthread_attr_t *restrict attr, void *(*start_routine)(void *), void *restrict arg)
 {
-	struct __libc_pthread_start *start = malloc(sizeof(*start));
-	int status;
+	const struct __libc_pthread_start start = { .func = start_routine, .c11 = nullptr, .arg = arg };
+	int status = __libc_pthread_create(thread, attr, &start);
 
-	if (start == nullptr)
-		return EAGAIN;
-	*start = (struct __libc_pthread_start){ .func = start_routine, .c11 = nullptr, .arg = arg };
-
-	status = __libc_pthread_create(thread, attr, start);
 	if (status < 0)
 		return status == -EINVAL || status == -EPERM ? -status : EAGAIN;
 

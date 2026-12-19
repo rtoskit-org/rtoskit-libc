@@ -18,6 +18,7 @@
 #include <pthread.h>
 #include <rtos/rtos-port.h>
 #include <sched.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -64,6 +65,63 @@ static void *seam_thread(void *arg)
 	return report;
 }
 
+/*
+ * An argument the port copies (issue #152). Only up to bytes[21] is passed,
+ * an odd size on every target, so the port must round the space it keeps.
+ * The thread reports through report, since its copy may go with its stack.
+ */
+struct seam_copy {
+	struct seam_copy_report *report;
+	unsigned char bytes[22];
+};
+
+struct seam_copy_report {
+	uintptr_t copy;
+	uintptr_t local;
+	bool intact;
+};
+
+#define SEAM_COPY_SIZE (offsetof(struct seam_copy, bytes) + sizeof(((struct seam_copy *)nullptr)->bytes))
+
+static void *copy_thread(void *arg)
+{
+	struct seam_copy *copy = arg;
+	struct seam_copy_report *report = copy->report;
+	int local = 0;
+
+	report->intact = true;
+	for (unsigned int i = 0; i < sizeof(copy->bytes); ++i)
+		report->intact = report->intact && copy->bytes[i] == (unsigned char)(i * 7 + 1);
+	report->copy = (uintptr_t)copy;
+	report->local = (uintptr_t)&local;
+
+	return nullptr;
+}
+
+/* Create a thread that gets a copy of its argument, then spoil the original before the thread can read it */
+static void check_copy(const struct __rtos_thread_attr *attr, unsigned char *stack, size_t stack_size)
+{
+	struct seam_copy_report report = { .copy = 0, .local = 0, .intact = false };
+	struct seam_copy original = { .report = &report };
+	struct __rtos_thread *thread;
+
+	for (unsigned int i = 0; i < sizeof(original.bytes); ++i)
+		original.bytes[i] = (unsigned char)(i * 7 + 1);
+
+	CHECK(__rtos_thread_create(&thread, attr, copy_thread, &original, SEAM_COPY_SIZE) == 0);
+	for (unsigned int i = 0; i < sizeof(original.bytes); ++i)
+		original.bytes[i] = 0;
+	CHECK(__rtos_thread_join(thread, nullptr) == 0);
+
+	/* A copy, aligned, intact, and above the stack the thread ran on */
+	CHECK(report.copy != 0 && report.copy != (uintptr_t)&original);
+	CHECK((report.copy & 15) == 0);
+	CHECK(report.intact);
+	CHECK(report.local < report.copy);
+	if (stack != nullptr)
+		CHECK(report.copy >= (uintptr_t)stack && report.copy + SEAM_COPY_SIZE <= (uintptr_t)stack + stack_size);
+}
+
 static void check_seam(void)
 {
 	static unsigned char stack[64 << 10] __attribute__((aligned(16)));
@@ -88,27 +146,31 @@ static void check_seam(void)
 	CHECK(__rtos_thread_set_sched(__rtos_thread_self(), SCHED_OTHER, 1) == -EINVAL);
 
 	/* Explicit scheduling, and the void * exit value */
-	CHECK(__rtos_thread_create(&thread, &attr, seam_thread, &report) == 0);
+	CHECK(__rtos_thread_create(&thread, &attr, seam_thread, &report, 0) == 0);
 	CHECK(__rtos_thread_join(thread, &result) == 0 && result == &report);
 	CHECK(report.policy == SCHED_FIFO && report.priority == 10);
 
 	/* A null attribute, and an inheriting one, take the creator's setting */
 	CHECK(__rtos_thread_set_sched(__rtos_thread_self(), SCHED_RR, 20) == 0);
-	CHECK(__rtos_thread_create(&thread, nullptr, seam_thread, &report) == 0 && __rtos_thread_join(thread, nullptr) == 0);
+	CHECK(__rtos_thread_create(&thread, nullptr, seam_thread, &report, 0) == 0 && __rtos_thread_join(thread, nullptr) == 0);
 	CHECK(report.policy == SCHED_RR && report.priority == 20);
 	attr = (struct __rtos_thread_attr){ .inherit = true, .policy = SCHED_FIFO, .priority = 5 };
-	CHECK(__rtos_thread_create(&thread, &attr, seam_thread, &report) == 0 && __rtos_thread_join(thread, nullptr) == 0);
+	CHECK(__rtos_thread_create(&thread, &attr, seam_thread, &report, 0) == 0 && __rtos_thread_join(thread, nullptr) == 0);
 	CHECK(report.policy == SCHED_RR && report.priority == 20);
 	CHECK(__rtos_thread_set_sched(__rtos_thread_self(), SCHED_OTHER, 0) == 0);
 
 	/* An explicit priority outside the range is refused */
 	attr = (struct __rtos_thread_attr){ .policy = SCHED_FIFO, .priority = 0 };
-	CHECK(__rtos_thread_create(&thread, &attr, seam_thread, &report) == -EINVAL);
+	CHECK(__rtos_thread_create(&thread, &attr, seam_thread, &report, 0) == -EINVAL);
 
 	/* The caller's stack */
 	attr = (struct __rtos_thread_attr){ .stack = stack, .stack_size = sizeof(stack), .inherit = true };
-	CHECK(__rtos_thread_create(&thread, &attr, seam_thread, &report) == 0 && __rtos_thread_join(thread, nullptr) == 0);
+	CHECK(__rtos_thread_create(&thread, &attr, seam_thread, &report, 0) == 0 && __rtos_thread_join(thread, nullptr) == 0);
 	CHECK(report.local >= (uintptr_t)stack && report.local < (uintptr_t)stack + sizeof(stack));
+
+	/* The argument's copy (issue #152), on the port's stack and on the caller's */
+	check_copy(nullptr, nullptr, 0);
+	check_copy(&attr, stack, sizeof(stack));
 }
 
 static void check_futex_base(void)

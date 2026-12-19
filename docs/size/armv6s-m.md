@@ -1011,3 +1011,7 @@ Fast re-locked at its P11.07 figures (D187): `math-mix` 43336 → 43228 bytes of
 ## P12.03b — The strict `lgamma` near its negative zeros (D256)
 
 `__libc_lgamma_core.o` 5028 → 5456 bytes (+428) in release and speed, the recurrence's loop and its call; `lgamma`'s deepest stack +56 bytes. No `test/size` image changes. Re-locked (D253). A form with one call each of the positive path and the log was larger on every core but armv7e-m and armv8-m.main.
+
+## Issue #152 — The thread seam copies the start argument (D258)
+
+`libc.a` text -36 bytes: `pthread_create.o` 62 → 42 (−20), `thrd_create.o` 52 → 36 (−16), `__libc_pthread_start.o` 28 → 24 (−4); `__libc_pthread_create.o` 120 → 124 (+4), the seam's fifth argument. `malloc` and `free` leave the create path; no `test/size` image changes (none creates a thread). `thrd_create`'s deepest stack 264 → 280 bytes (+16): the start record now sits on the creator's stack for the call, and `__libc_pthread_create`'s and the test port's frames grow by 8 for the extra argument. Re-locked as the issue's change shows it.

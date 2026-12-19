@@ -181,9 +181,15 @@ void __rtos_lock_destroy(struct __rtos_lock *lock);
  * and scheduling P10.02, PLAN D148-D150). The port defines struct
  * __rtos_thread; <threads.h> and <pthread.h> identify a thread by a pointer
  * to it. A new thread runs entry(arg) with its own stack and TLS block
- * (initialised with __libc_tls_init); if entry returns, the thread ends
- * with its result, which __rtos_thread_join hands back. attr may be null
- * for the port's defaults. __rtos_thread_self works in every thread, the
+ * (initialised with __libc_tls_init). With size 0, entry gets arg
+ * itself. Otherwise the port copies size bytes from arg to the top of
+ * the new thread's stack, rounded up to the stack alignment, keeps them
+ * out of the stack the thread runs on, and passes entry the copy; the
+ * caller's buffer is not read once __rtos_thread_create returns, and the
+ * copy lasts as long as the thread, so nothing is freed (issue #152). A
+ * caller's stack loses those bytes too: a port's minimum stack check
+ * counts them. If entry returns, the thread ends with its result, which
+ * __rtos_thread_join hands back. attr may be null for the port's defaults. __rtos_thread_self works in every thread, the
  * initial one included. Functions returning int give 0 or a negated errno;
  * __rtos_thread_sleep returns -EINTR, with the time left in remaining when
  * that is not null, if a signal ends the sleep early.
@@ -204,7 +210,7 @@ struct __rtos_thread_attr {
 	bool inherit;
 };
 
-int __rtos_thread_create(struct __rtos_thread **thread, const struct __rtos_thread_attr *attr, void *(*entry)(void *), void *arg);
+int __rtos_thread_create(struct __rtos_thread **thread, const struct __rtos_thread_attr *attr, void *(*entry)(void *), const void *arg, size_t size);
 [[noreturn]] void __rtos_thread_exit(void *result);
 int __rtos_thread_join(struct __rtos_thread *thread, void **result);
 int __rtos_thread_detach(struct __rtos_thread *thread);

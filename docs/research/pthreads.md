@@ -145,6 +145,50 @@ exceptions).
 - C11 through the new layer: `test/unit/threads` and `test/unit/none` pass
   unchanged.
 
+## Issue #152: the start argument without `malloc`
+
+`pthread_create` and `thrd_create` allocated their 12-byte start record
+(the routine and its argument) so that it outlived the creator's frame,
+and the trampoline freed it. That was the only allocation on the create
+path, and it added `EAGAIN`/`thrd_nomem` returns no port caused.
+
+Sources reviewed:
+
+- musl, `src/thread/pthread_create.c`
+  (https://git.musl-libc.org/cgit/musl/tree/src/thread/pthread_create.c):
+  the start arguments are placed at the top of the new thread's stack,
+  below its TLS area, and the stack pointer starts below them; nothing is
+  allocated for them.
+- glibc, `nptl/pthread_create.c`
+  (https://sourceware.org/git/?p=glibc.git;a=blob;f=nptl/pthread_create.c):
+  the routine and argument live in `struct pthread`, the descriptor at the
+  top of the thread's stack mapping.
+- FreeBSD libthr, `lib/libthr/thread/thr_create.c`
+  (https://cgit.freebsd.org/src/tree/lib/libthr/thread/thr_create.c): in
+  the thread structure, allocated with the thread.
+- Zephyr, `k_thread_create`
+  (https://docs.zephyrproject.org/latest/kernel/services/threads/index.html):
+  three pointer arguments held in the thread's initial frame; FreeRTOS's
+  `xTaskCreate` (https://www.freertos.org/Documentation/02-Kernel/04-API-references/01-Task-creation/01-xTaskCreate):
+  one pointer. Neither copies anything for the caller.
+
+Each keeps the start data in storage that belongs to the new thread. The
+seam's port owns the stack and the thread record, but libc cannot name
+either, and `arg` was a bare pointer, so the port could not copy it.
+
+Chosen (D258): a size argument. With 0, `arg` is passed through, as an
+RTOS front end that already owns its argument wants; otherwise the port
+copies that many bytes to the top of the stack, rounded to the stack
+alignment, and starts the thread below them. libc's start record then sits
+on the creator's stack for the length of the call. A record on the
+thread's own stack would not survive a port that freed the stack before
+the trampoline read it; none does, since the thread runs on that stack.
+
+Edge cases: an odd size (the reserved space is rounded); a caller's stack
+(the copy comes out of it, so the minimum stack check counts it); the
+caller's buffer changed or gone as soon as the call returns; a failed
+create, which now has nothing to free.
+
 ## Plan
 
 `docs/plan/phase-10.md`.

@@ -1585,7 +1585,7 @@
     "rodata": 0,
     "tbss": 0,
     "tdata": 0,
-    "text": 136,
+    "text": 124,
     "unwind": 0
    },
    "__libc_pthread_mutex_lock.o": {
@@ -1630,7 +1630,7 @@
     "rodata": 0,
     "tbss": 0,
     "tdata": 0,
-    "text": 26,
+    "text": 22,
     "unwind": 0
    },
    "__libc_quick_exit_handlers.o": {
@@ -6148,7 +6148,7 @@
     "rodata": 0,
     "tbss": 0,
     "tdata": 0,
-    "text": 62,
+    "text": 44,
     "unwind": 0
    },
    "pthread_detach.o": {
@@ -8317,7 +8317,7 @@
     "rodata": 0,
     "tbss": 0,
     "tdata": 0,
-    "text": 58,
+    "text": 40,
     "unwind": 0
    },
    "thrd_current.o": {
@@ -8732,7 +8732,7 @@
    "rodata": 9303,
    "tbss": 362,
    "tdata": 8,
-   "text": 81540,
+   "text": 81488,
    "unwind": 36
   }
  },
@@ -9290,10 +9290,11 @@
     ]
    },
    "thrd_create": {
-    "depth": 184,
+    "depth": 200,
     "notes": [
      "assembly: __rtos_linux_clone",
      "assembly: __rtos_linux_syscall",
+     "assembly: memcpy",
      "assembly: memset"
     ],
     "path": [
@@ -9488,7 +9489,7 @@
    "__libc_nano_trim.o:__libc_nano_trim": 0,
    "__libc_pow_integer.o:__libc_pow_integer": 104,
    "__libc_pthread_cond_wait.o:__libc_pthread_cond_wait": 32,
-   "__libc_pthread_create.o:__libc_pthread_create": 48,
+   "__libc_pthread_create.o:__libc_pthread_create": 56,
    "__libc_pthread_mutex_lock.o:__libc_pthread_mutex_lock": 24,
    "__libc_pthread_mutex_unlock.o:__libc_pthread_mutex_unlock": 16,
    "__libc_pthread_rwlock_rdlock.o:__libc_pthread_rwlock_rdlock": 24,
@@ -9992,7 +9993,7 @@
    "port/__rtos_sched_priority_range.o:__rtos_sched_priority_range": 0,
    "port/__rtos_seek.o:__rtos_seek": 32,
    "port/__rtos_system.o:__rtos_system": 0,
-   "port/__rtos_thread_create.o:__rtos_thread_create": 80,
+   "port/__rtos_thread_create.o:__rtos_thread_create": 88,
    "port/__rtos_thread_create.o:port/linux/__rtos_thread_create.c:thread_start": 8,
    "port/__rtos_thread_detach.o:__rtos_thread_detach": 8,
    "port/__rtos_thread_exit.o:__rtos_thread_exit": 24,

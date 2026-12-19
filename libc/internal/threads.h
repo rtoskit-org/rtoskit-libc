@@ -36,7 +36,8 @@ extern unsigned int __libc_thread_count;
 
 /*
  * What pthread_create and thrd_create hand the new thread: a POSIX routine
- * (func) or a C11 one (c11, func null), and its argument (P10.07)
+ * (func) or a C11 one (c11, func null), and its argument (P10.07). Built on
+ * the creator's stack; the port copies it to the new thread's (issue #152).
  */
 struct __libc_pthread_start {
 	void *(*func)(void *);
@@ -46,8 +47,8 @@ struct __libc_pthread_start {
 
 void *__libc_pthread_start(void *start);
 
-/* Create a thread that runs start, which it frees; 0 or the seam's negated errno (start is freed on failure) */
-int __libc_pthread_create(pthread_t *thread, const pthread_attr_t *attr, struct __libc_pthread_start *start);
+/* Create a thread that runs a copy of start; 0 or the seam's negated errno */
+int __libc_pthread_create(pthread_t *thread, const pthread_attr_t *attr, const struct __libc_pthread_start *start);
 
 /*
  * Thread-specific storage: a key is in use while its generation is odd; a
